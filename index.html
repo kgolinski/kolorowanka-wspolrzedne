@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tajemniczy obrazek – kolorowanka ze współrzędnych</title>
+<style>
+:root{--ink:#222;--muted:#666;--line:#e2ddd5;--accent:#e4572e;--bg:#faf7f2}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg)}
+header{padding:16px 24px;border-bottom:1px solid var(--line);background:#fff}
+h1{margin:0;font-size:20px}
+header p{margin:4px 0 0;color:var(--muted);font-size:14px}
+main{display:grid;grid-template-columns:330px 1fr;gap:20px;padding:20px;max-width:1400px;margin:0 auto;align-items:start}
+@media (max-width:880px){main{grid-template-columns:1fr}}
+.panel{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px}
+.controls{position:sticky;top:12px}
+.controls h2,.editor h2{font-size:15px;margin:0 0 8px}
+.controls label.f{display:block;font-size:13px;font-weight:600;margin:14px 0 6px}
+.row{display:flex;align-items:center;gap:8px}
+.row input[type=range]{flex:1}
+.row output{min-width:2.2em;text-align:right;font-variant-numeric:tabular-nums}
+.small{font-size:12px;color:var(--muted)}
+#drop{border:2px dashed #cfc6b8;border-radius:10px;padding:16px;text-align:center;font-size:14px;color:var(--muted);cursor:pointer;transition:.15s}
+#drop.over{border-color:var(--accent);background:#fff4ef}
+#drop b{color:var(--ink)}
+select,input[type=text]{width:100%;padding:7px 8px;border:1px solid #cfc6b8;border-radius:8px;font:inherit;font-size:14px;background:#fff}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);border-radius:999px;padding:3px 9px 3px 4px;font-size:12px;cursor:pointer;user-select:none;background:#fff}
+.chip input{display:none}
+.chip .sw{width:16px;height:16px;border-radius:50%;border:1px solid #0003}
+.chip.off{opacity:.35}
+.chip.sel{outline:2px solid var(--accent);outline-offset:1px}
+.checks label{display:flex;gap:8px;align-items:center;font-size:14px;margin:6px 0}
+button.primary{margin-top:16px;width:100%;padding:11px;border:0;border-radius:10px;background:var(--accent);color:#fff;font:inherit;font-weight:700;font-size:15px;cursor:pointer}
+button.primary:hover{filter:brightness(1.05)}
+.right{display:flex;flex-direction:column;gap:20px;min-width:0}
+.editor svg{width:100%;max-width:560px;height:auto;display:block;margin:0 auto;touch-action:none;cursor:crosshair}
+.editor .chips{margin-top:10px;justify-content:center}
+.sheet{background:#fff;border:1px solid var(--line);border-radius:12px;padding:28px}
+.sheet h2{margin:0 0 4px;font-size:24px;text-align:center}
+.sheet .how{margin:0 0 14px;text-align:center;color:#444;font-size:14px}
+.sheet svg{width:100%;height:auto;display:block;margin:0 auto;max-width:760px}
+.legend{margin-top:18px;display:flex;flex-direction:column;gap:10px}
+.leg{display:flex;gap:10px;align-items:flex-start;break-inside:avoid}
+.leg .sw{flex:none;width:30px;height:30px;border-radius:4px;border:2px solid #222;background:#fff;margin-top:1px}
+.leg b{font-size:15px}
+.leg .cnt{color:var(--muted);font-size:12px}
+.leg .coords{font-size:14px;line-height:1.5;font-variant-numeric:tabular-nums;word-spacing:2px}
+.key{display:none}
+.empty{color:var(--muted);text-align:center;padding:40px}
+footer{text-align:center;color:var(--muted);font-size:12px;padding:10px 0 30px}
+@page{size:A4;margin:12mm}
+@media print{
+  body{background:#fff}
+  header,.controls,.editor,footer{display:none!important}
+  main{display:block;padding:0;max-width:none}
+  .right{display:block}
+  .sheet{border:0;border-radius:0;padding:0;break-after:page}
+  .sheet:last-child{break-after:auto}
+  .sheet svg{max-width:none;max-height:190mm}
+  .key{display:block}
+  .key.hidden{display:none!important}
+  .leg .coords{font-size:11.5pt}
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>🖍️ Tajemniczy obrazek</h1>
+  <p>Wgraj grafikę, a narzędzie zamieni ją w planszę do kolorowania według współrzędnych (np. czerwony: D5, E3). Wszystko dzieje się w przeglądarce – obrazek nigdzie nie jest wysyłany.</p>
+</header>
+<main>
+  <section class="panel controls">
+    <h2>1. Obrazek</h2>
+    <div id="drop" tabindex="0"><b>Kliknij, upuść</b> lub wklej (Ctrl+V) obrazek<br><span class="small" id="fname">teraz: przykładowy domek</span></div>
+    <input type="file" id="file" accept="image/*" hidden>
+
+    <h2 style="margin-top:18px">2. Plansza</h2>
+    <label class="f">Kolumny (litery)</label>
+    <div class="row"><input type="range" id="cols" min="6" max="40" value="16"><output id="colsOut">16</output></div>
+    <label class="f">Rzędy (numery)</label>
+    <div class="row"><input type="range" id="rows" min="4" max="50" value="16"><output id="rowsOut">16</output></div>
+    <div class="checks"><label><input type="checkbox" id="autoRows" checked> proporcje jak w obrazku</label></div>
+
+    <h2 style="margin-top:18px">3. Kolory</h2>
+    <label class="f">Maksymalna liczba kolorów</label>
+    <div class="row"><input type="range" id="maxColors" min="2" max="12" value="7"><output id="maxOut">7</output></div>
+    <label class="f">Dostępne kredki <span class="small">(kliknij, aby wyłączyć)</span></label>
+    <div class="chips" id="palette"></div>
+    <label class="f">Sposób wyboru koloru kratki</label>
+    <select id="method">
+      <option value="dominant">przeważający kolor (ostrzejsze krawędzie)</option>
+      <option value="avg">średni kolor (gładsze przejścia)</option>
+    </select>
+    <label class="f">Kolor tła – nie wypisuj go</label>
+    <select id="skip"></select>
+
+    <h2 style="margin-top:18px">4. Karta</h2>
+    <label class="f">Tytuł</label>
+    <input type="text" id="title" value="Tajemniczy obrazek">
+    <div class="checks">
+      <label><input type="checkbox" id="lower"> małe litery (d5 zamiast D5)</label>
+      <label><input type="checkbox" id="ranges"> łącz w zakresy (C4–F4)</label>
+      <label><input type="checkbox" id="showKey" checked> dodaj stronę z rozwiązaniem</label>
+    </div>
+    <button class="primary" id="print">🖨️ Drukuj / zapisz PDF</button>
+  </section>
+
+  <div class="right">
+    <section class="panel editor">
+      <h2>Podgląd i poprawki</h2>
+      <p class="small" style="margin:0 0 10px">Wybierz kredkę poniżej i klikaj lub przeciągaj po kratkach, żeby poprawić obrazek. Poprawki znikają po zmianie obrazka lub rozmiaru planszy.</p>
+      <div id="editSvg"></div>
+      <div class="chips" id="brushes"></div>
+    </section>
+    <section class="sheet" id="sheet"><div class="empty">Wgraj obrazek…</div></section>
+    <section class="sheet key" id="key"></section>
+  </div>
+</main>
+<footer>Kolumny oznaczone są literami, rzędy liczbami. Wydrukuj kartę i oddaj kredki w dobre ręce.</footer>
+
+<script>
+"use strict";
+const PALETTE = [
+  {name:'biały',          hex:'#ffffff'},
+  {name:'czarny',         hex:'#1c1c1c'},
+  {name:'szary',          hex:'#8c8c8c'},
+  {name:'jasnoszary',     hex:'#cfcfcf'},
+  {name:'czerwony',       hex:'#e02424'},
+  {name:'bordowy',        hex:'#8b1a1a'},
+  {name:'różowy',         hex:'#f48fb1'},
+  {name:'pomarańczowy',   hex:'#f57c00'},
+  {name:'żółty',          hex:'#ffd600'},
+  {name:'jasnozielony',   hex:'#8bc34a'},
+  {name:'zielony',        hex:'#2e7d32'},
+  {name:'turkusowy',      hex:'#00acc1'},
+  {name:'błękitny',       hex:'#64b5f6'},
+  {name:'niebieski',      hex:'#1e40c8'},
+  {name:'granatowy',      hex:'#1a237e'},
+  {name:'fioletowy',      hex:'#7b1fa2'},
+  {name:'brązowy',        hex:'#795548'},
+  {name:'beżowy',         hex:'#f1c9a5'},
+];
+const WHITE = 0;
+
+// ---------- colour math ----------
+function hexToRgb(h){h=h.replace('#','');return [parseInt(h.slice(0,2),16),parseInt(h.slice(2,4),16),parseInt(h.slice(4,6),16)];}
+function lin(c){c/=255;return c<=0.04045?c/12.92:Math.pow((c+0.055)/1.055,2.4);}
+function rgbToLab(r,g,b){
+  r=lin(r);g=lin(g);b=lin(b);
+  let x=(r*0.4124+g*0.3576+b*0.1805)/0.95047, y=r*0.2126+g*0.7152+b*0.0722, z=(r*0.0193+g*0.1192+b*0.9505)/1.08883;
+  const f=t=>t>0.008856?Math.cbrt(t):7.787*t+16/116;
+  x=f(x);y=f(y);z=f(z);
+  return [116*y-16,500*(x-y),200*(y-z)];
+}
+PALETTE.forEach(p=>{p.rgb=hexToRgb(p.hex);p.lab=rgbToLab(...p.rgb);});
+const WHITE_LAB = rgbToLab(255,255,255);
+function dist(a,b){const d0=a[0]-b[0],d1=a[1]-b[1],d2=a[2]-b[2];return d0*d0+d1*d1+d2*d2;}
+function nearest(lab,cand){let best=cand[0],bd=Infinity;for(const i of cand){const d=dist(lab,PALETTE[i].lab);if(d<bd){bd=d;best=i;}}return best;}
+
+// ---------- state ----------
+const $=id=>document.getElementById(id);
+const state={
+  src:null, aspect:1,
+  cols:16, rows:16, autoRows:true, maxColors:7,
+  enabled:new Set(PALETTE.map((_,i)=>i)),
+  method:'dominant', skip:'auto', lower:false, ranges:false, showKey:true,
+  title:'Tajemniczy obrazek',
+  base:null, grid:null, edits:new Map(), brush:null,
+};
+
+// ---------- image loading ----------
+function setSource(drawable,w,h,label){
+  const MAX=400, k=Math.min(1,MAX/Math.max(w,h));
+  const cw=Math.max(1,Math.round(w*k)), ch=Math.max(1,Math.round(h*k));
+  const c=document.createElement('canvas');c.width=cw;c.height=ch;
+  const ctx=c.getContext('2d',{willReadFrequently:true});
+  ctx.imageSmoothingQuality='high';
+  ctx.drawImage(drawable,0,0,cw,ch);
+  state.src=ctx.getImageData(0,0,cw,ch);
+  state.aspect=ch/cw;
+  state.edits.clear();
+  $('fname').textContent='teraz: '+label;
+  syncRows(); process();
+}
+function loadFile(file){
+  if(!file||!file.type.startsWith('image/'))return;
+  const url=URL.createObjectURL(file), img=new Image();
+  img.onload=()=>{setSource(img,img.naturalWidth,img.naturalHeight,file.name||'wklejony obrazek');URL.revokeObjectURL(url);};
+  img.onerror=()=>alert('Nie udało się wczytać tego obrazka.');
+  img.src=url;
+}
+function demoImage(){
+  const c=document.createElement('canvas');c.width=c.height=320;const x=c.getContext('2d');
+  x.fillStyle='#64b5f6';x.fillRect(0,0,320,320);
+  x.fillStyle='#ffd600';x.beginPath();x.arc(262,58,30,0,7);x.fill();
+  x.fillStyle='#2e7d32';x.fillRect(0,250,320,70);
+  x.fillStyle='#f1c9a5';x.fillRect(80,150,160,105);
+  x.fillStyle='#e02424';x.beginPath();x.moveTo(60,160);x.lineTo(160,70);x.lineTo(260,160);x.closePath();x.fill();
+  x.fillStyle='#795548';x.fillRect(140,190,40,65);
+  x.fillStyle='#ffffff';x.fillRect(95,172,32,32);x.fillRect(193,172,32,32);
+  return c;
+}
+
+// ---------- processing ----------
+function syncRows(){
+  if(state.autoRows&&state.src){
+    state.rows=Math.max(4,Math.min(50,Math.round(state.cols*state.aspect)));
+    $('rows').value=state.rows;$('rowsOut').value=state.rows;
+  }
+  $('rows').disabled=state.autoRows;
+}
+function process(){
+  if(!state.src)return;
+  const {width:W,height:H,data}=state.src, C=state.cols, R=state.rows;
+  // 1) average colour per cell
+  const cells=new Array(C*R), regions=new Array(C*R);
+  for(let r=0;r<R;r++){
+    const y0=Math.floor(r*H/R), y1=Math.max(y0+1,Math.floor((r+1)*H/R));
+    for(let c=0;c<C;c++){
+      const x0=Math.floor(c*W/C), x1=Math.max(x0+1,Math.floor((c+1)*W/C));
+      let sr=0,sg=0,sb=0,sa=0,n=0;
+      for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){
+        const k=(y*W+x)*4,a=data[k+3];sr+=data[k]*a;sg+=data[k+1]*a;sb+=data[k+2]*a;sa+=a;n++;
+      }
+      const i=r*C+c;
+      cells[i]=(sa/n<128)?WHITE_LAB:rgbToLab(sr/sa,sg/sa,sb/sa);
+      regions[i]=[x0,x1,y0,y1];
+    }
+  }
+  // 2) reduce available crayons to the most useful ones
+  let cand=[...state.enabled].sort((a,b)=>a-b);
+  if(!cand.length){state.base=null;state.grid=null;render();return;}
+  let assign;
+  for(;;){
+    assign=cells.map(l=>nearest(l,cand));
+    const cnt=new Map();assign.forEach(i=>cnt.set(i,(cnt.get(i)||0)+1));
+    cand=cand.filter(i=>cnt.get(i));
+    if(cand.length<=state.maxColors)break;
+    let min=cand[0];for(const i of cand)if(cnt.get(i)<cnt.get(min))min=i;
+    cand=cand.filter(i=>i!==min);
+  }
+  // 3) optionally re-pick by majority vote of source pixels
+  if(state.method==='dominant'){
+    const cache=new Map(), wNear=nearest(WHITE_LAB,cand);
+    assign=regions.map(([x0,x1,y0,y1])=>{
+      const votes=new Map();
+      for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){
+        const k=(y*W+x)*4;let p;
+        if(data[k+3]<128)p=wNear;
+        else{
+          const key=((data[k]>>3)<<10)|((data[k+1]>>3)<<5)|(data[k+2]>>3);
+          p=cache.get(key);
+          if(p===undefined){p=nearest(rgbToLab(data[k],data[k+1],data[k+2]),cand);cache.set(key,p);}
+        }
+        votes.set(p,(votes.get(p)||0)+1);
+      }
+      let best=-1,bv=-1;for(const [p,v] of votes)if(v>bv){bv=v;best=p;}
+      return best;
+    });
+  }
+  state.base=assign;
+  applyEdits();
+  render();
+}
+function applyEdits(){
+  if(!state.base)return;
+  state.grid=state.base.slice();
+  for(const [i,p] of state.edits)if(i<state.grid.length)state.grid[i]=p;
+}
+
+// ---------- labels & coordinates ----------
+function colLabel(i){
+  const A='ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  let s=i<26?A[i]:A[Math.floor(i/26)-1]+A[i%26];
+  return state.lower?s.toLowerCase():s;
+}
+function coord(c,r){return colLabel(c)+(r+1);}
+function coordList(cellsIdx){
+  const C=state.cols;
+  const byRow=new Map();
+  cellsIdx.forEach(i=>{const r=Math.floor(i/C);if(!byRow.has(r))byRow.set(r,[]);byRow.get(r).push(i%C);});
+  const out=[];
+  [...byRow.keys()].sort((a,b)=>a-b).forEach(r=>{
+    const cs=byRow.get(r).sort((a,b)=>a-b);
+    if(!state.ranges){cs.forEach(c=>out.push(coord(c,r)));return;}
+    for(let j=0;j<cs.length;){
+      let k=j;while(k+1<cs.length&&cs[k+1]===cs[k]+1)k++;
+      if(k-j>=2)out.push(coord(cs[j],r)+'–'+coord(cs[k],r));
+      else for(let m=j;m<=k;m++)out.push(coord(cs[m],r));
+      j=k+1;
+    }
+  });
+  return out.join(', ');
+}
+
+// ---------- rendering ----------
+// mode: 'empty' (worksheet), 'color' (screen editor), 'numbers' (b&w answer key; nums = Map palette->number)
+function gridSVG(mode,nums){
+  const C=state.cols,R=state.rows,s=20,m=20,w=C*s+2*m,h=R*s+2*m;
+  let o=`<svg viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,sans-serif" font-size="9.5" text-anchor="middle" dominant-baseline="central">`;
+  o+=`<rect x="${m}" y="${m}" width="${C*s}" height="${R*s}" fill="#fff"/>`;
+  if(mode==='numbers'&&state.grid){
+    o+='<g font-size="10" font-weight="600">';
+    for(let i=0;i<state.grid.length;i++){
+      const n=nums.get(state.grid[i]);if(n===undefined)continue;
+      const c=i%C,r=Math.floor(i/C);
+      o+=`<text x="${m+c*s+s/2}" y="${m+r*s+s/2}">${n}</text>`;
+    }
+    o+='</g>';
+  }
+  if(mode==='color'&&state.grid){
+    for(let i=0;i<state.grid.length;i++){
+      const c=i%C,r=Math.floor(i/C);
+      o+=`<rect data-i="${i}" x="${m+c*s}" y="${m+r*s}" width="${s}" height="${s}" fill="${PALETTE[state.grid[i]].hex}"/>`;
+    }
+  }
+  o+='<g pointer-events="none">';
+  for(let c=0;c<=C;c++){const x=m+c*s,b=c%5===0||c===C;o+=`<line x1="${x}" y1="${m}" x2="${x}" y2="${m+R*s}" stroke="${b?'#333':'#999'}" stroke-width="${b?1.1:0.45}"/>`;}
+  for(let r=0;r<=R;r++){const y=m+r*s,b=r%5===0||r===R;o+=`<line x1="${m}" y1="${y}" x2="${m+C*s}" y2="${y}" stroke="${b?'#333':'#999'}" stroke-width="${b?1.1:0.45}"/>`;}
+  for(let c=0;c<C;c++){const x=m+c*s+s/2,t=colLabel(c);o+=`<text x="${x}" y="${m/2}">${t}</text><text x="${x}" y="${h-m/2}">${t}</text>`;}
+  for(let r=0;r<R;r++){const y=m+r*s+s/2;o+=`<text x="${m/2}" y="${y}">${r+1}</text><text x="${w-m/2}" y="${y}">${r+1}</text>`;}
+  return o+'</g></svg>';
+}
+function usedColors(){
+  const cnt=new Map();state.grid.forEach(p=>cnt.set(p,(cnt.get(p)||0)+1));return cnt;
+}
+function skipIndex(cnt){
+  if(state.skip==='none')return -1;
+  if(state.skip==='auto')return cnt.has(WHITE)?WHITE:-1;
+  const i=+state.skip;return cnt.has(i)?i:-1;
+}
+function renderSkipSelect(cnt){
+  const sel=$('skip');
+  let html=`<option value="auto">automatycznie (biały)</option><option value="none">nic nie pomijaj</option>`;
+  [...cnt.keys()].sort((a,b)=>a-b).forEach(i=>html+=`<option value="${i}">${PALETTE[i].name}</option>`);
+  sel.innerHTML=html;
+  if(![...sel.options].some(o=>o.value===String(state.skip)))state.skip='auto';
+  sel.value=String(state.skip);
+}
+function esc(s){return s.replace(/[&<>"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));}
+function render(){
+  const sheet=$('sheet'),key=$('key');
+  if(!state.grid){
+    sheet.innerHTML=`<div class="empty">${state.enabled.size?'Wgraj obrazek…':'Włącz przynajmniej jedną kredkę.'}</div>`;
+    key.innerHTML='';$('editSvg').innerHTML='';return;
+  }
+  const cnt=usedColors();
+  renderSkipSelect(cnt);
+  const skip=skipIndex(cnt);
+  const groups=new Map();
+  state.grid.forEach((p,i)=>{if(p===skip)return;if(!groups.has(p))groups.set(p,[]);groups.get(p).push(i);});
+  const ex=coord(2,3);
+  let how=`Każda kratka ma adres: litera kolumny i numer rzędu, np. <b>${ex}</b>. Pomaluj kratki na podane kolory.`;
+  if(skip>=0)how+=skip===WHITE?' Pozostałe kratki zostaw białe.':` Wszystkie pozostałe kratki pomaluj na kolor <b>${PALETTE[skip].name}</b>.`;
+  how+=' Najpierw pomaluj ramkę przy nazwie koloru odpowiednią kredką.';
+  const nums=new Map();
+  let leg='<div class="legend">';
+  [...groups.keys()].sort((a,b)=>a-b).forEach((p,k)=>{
+    const g=groups.get(p);nums.set(p,k+1);
+    leg+=`<div class="leg"><span class="sw"></span><div><b>${k+1}. ${PALETTE[p].name}</b> <span class="cnt">(${g.length} ${plural(g.length)})</span><div class="coords">${coordList(g)}</div></div></div>`;
+  });
+  leg+='</div>';
+  sheet.innerHTML=`<h2>${esc(state.title)}</h2><p class="how">${how}</p>${gridSVG('empty')}${leg}`;
+  const keyLeg=[...nums].map(([p,n])=>`${n} – ${PALETTE[p].name}`).join(', ');
+  key.innerHTML=`<h2>${esc(state.title)} – rozwiązanie</h2><p class="how">${keyLeg}${skip>=0?`; puste kratki – ${PALETTE[skip].name}`:''}</p>${gridSVG('numbers',nums)}`;
+  key.classList.toggle('hidden',!state.showKey);
+  $('editSvg').innerHTML=gridSVG('color');
+  renderBrushes();
+}
+function plural(n){if(n===1)return 'kratka';const d=n%10,t=n%100;return (d>=2&&d<=4&&(t<12||t>14))?'kratki':'kratek';}
+function renderPalette(){
+  $('palette').innerHTML=PALETTE.map((p,i)=>`<label class="chip${state.enabled.has(i)?'':' off'}" title="${p.name}"><input type="checkbox" data-i="${i}"${state.enabled.has(i)?' checked':''}><span class="sw" style="background:${p.hex}"></span>${p.name}</label>`).join('');
+}
+function renderBrushes(){
+  const list=[...state.enabled].sort((a,b)=>a-b);
+  if(state.brush===null||!state.enabled.has(state.brush))state.brush=list[0]??null;
+  $('brushes').innerHTML=list.map(i=>`<span class="chip${i===state.brush?' sel':''}" data-b="${i}"><span class="sw" style="background:${PALETTE[i].hex}"></span>${PALETTE[i].name}</span>`).join('');
+}
+
+// ---------- painting ----------
+let painting=false, painted=false;
+function paintAt(x,y){
+  const el=document.elementFromPoint(x,y);
+  if(!el||el.dataset.i===undefined||state.brush===null)return;
+  const i=+el.dataset.i;
+  if(state.grid[i]===state.brush)return;
+  state.grid[i]=state.brush;
+  if(state.base[i]===state.brush)state.edits.delete(i);else state.edits.set(i,state.brush);
+  el.setAttribute('fill',PALETTE[state.brush].hex);
+  painted=true;
+}
+$('editSvg').addEventListener('pointerdown',e=>{if(!state.grid)return;painting=true;painted=false;e.preventDefault();paintAt(e.clientX,e.clientY);});
+window.addEventListener('pointermove',e=>{if(painting)paintAt(e.clientX,e.clientY);});
+window.addEventListener('pointerup',()=>{if(painting){painting=false;if(painted)render();}});
+$('brushes').addEventListener('click',e=>{const c=e.target.closest('[data-b]');if(!c)return;state.brush=+c.dataset.b;renderBrushes();});
+
+// ---------- controls ----------
+const drop=$('drop');
+drop.addEventListener('click',()=>$('file').click());
+drop.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' ')$('file').click();});
+$('file').addEventListener('change',e=>loadFile(e.target.files[0]));
+['dragenter','dragover'].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.add('over');}));
+['dragleave','drop'].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.remove('over');}));
+drop.addEventListener('drop',e=>loadFile(e.dataTransfer.files[0]));
+document.addEventListener('paste',e=>{
+  const it=[...(e.clipboardData?.items||[])].find(x=>x.type.startsWith('image/'));
+  if(it)loadFile(it.getAsFile());
+});
+$('cols').addEventListener('input',e=>{state.cols=+e.target.value;$('colsOut').value=state.cols;state.edits.clear();syncRows();process();});
+$('rows').addEventListener('input',e=>{state.rows=+e.target.value;$('rowsOut').value=state.rows;state.edits.clear();process();});
+$('autoRows').addEventListener('change',e=>{state.autoRows=e.target.checked;state.edits.clear();syncRows();process();});
+$('maxColors').addEventListener('input',e=>{state.maxColors=+e.target.value;$('maxOut').value=state.maxColors;process();});
+$('palette').addEventListener('change',e=>{
+  const i=+e.target.dataset.i;
+  if(e.target.checked)state.enabled.add(i);else state.enabled.delete(i);
+  renderPalette();process();
+});
+$('method').addEventListener('change',e=>{state.method=e.target.value;process();});
+$('skip').addEventListener('change',e=>{state.skip=e.target.value;render();});
+$('title').addEventListener('input',e=>{state.title=e.target.value;render();});
+$('lower').addEventListener('change',e=>{state.lower=e.target.checked;render();});
+$('ranges').addEventListener('change',e=>{state.ranges=e.target.checked;render();});
+$('showKey').addEventListener('change',e=>{state.showKey=e.target.checked;render();});
+$('print').addEventListener('click',()=>window.print());
+
+renderPalette();
+const demo=demoImage();
+setSource(demo,demo.width,demo.height,'przykładowy domek');
+</script>
+</body>
+</html>
